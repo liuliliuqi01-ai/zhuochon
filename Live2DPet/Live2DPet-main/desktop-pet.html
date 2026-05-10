@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>Desktop Pet</title>
+    <style>
+        :root {
+            --font-main: 'Segoe UI Variable', 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
+            --accent-1: #a78bfa;
+            --accent-2: #67e8f9;
+            --accent-grad: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+            --glass-bg: rgba(15, 10, 30, 0.52);
+            --glass-border: rgba(255, 255, 255, 0.10);
+            --glass-blur: blur(16px) saturate(1.4);
+            --radius: 16px;
+            --radius-sm: 10px;
+            --radius-pill: 999px;
+            --shadow-float: 0 8px 32px rgba(0, 0, 0, 0.35);
+            --transition: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body {
+            width: 100%; height: 100%;
+            background: transparent;
+            overflow: hidden;
+            user-select: none;
+            -webkit-app-region: drag;
+            font-family: var(--font-main);
+        }
+        #pet-container {
+            width: 100%; height: 100%;
+            display: flex; align-items: center; justify-content: center;
+            position: relative;
+        }
+        #live2d-canvas {
+            position: absolute; top: 0; left: 0;
+            -webkit-app-region: no-drag;
+            z-index: 10;
+        }
+        #static-image {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%;
+            height: auto;
+            transform-origin: top center;
+            display: none;
+            -webkit-app-region: no-drag;
+        }
+        #placeholder {
+            max-width: 80%; max-height: 80%;
+            object-fit: contain;
+            display: none;
+        }
+        .controls {
+            position: absolute; bottom: 6px; left: 6px;
+            display: flex; gap: 4px;
+            -webkit-app-region: no-drag;
+            opacity: 0; transition: opacity var(--transition);
+            z-index: 100;
+        }
+        #pet-container:hover .controls { opacity: 1; }
+        #debug-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.88); color: #4ade80; font: 11px 'Cascadia Code', 'Fira Code', monospace;
+            z-index: 9999; display: none; padding: 12px; overflow-y: auto;
+            pointer-events: auto;
+            -webkit-app-region: no-drag;
+            text-shadow: 0 0 4px rgba(74, 222, 128, 0.4);
+        }
+        #debug-overlay.show { display: block; }
+        #debug-overlay button {
+            -webkit-app-region: no-drag;
+            pointer-events: auto;
+            display: block;
+            cursor: pointer;
+        }
+        .ctrl-btn {
+            width: 26px; height: 26px;
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 50%;
+            background: rgba(30, 20, 50, 0.65);
+            backdrop-filter: blur(8px);
+            cursor: pointer; font-size: 12px; color: rgba(255,255,255,0.85);
+            display: flex; align-items: center; justify-content: center;
+            transition: all var(--transition);
+        }
+        .ctrl-btn:hover {
+            background: rgba(167, 139, 250, 0.4);
+            border-color: var(--accent-1);
+            transform: scale(1.12);
+        }
+        .ctrl-btn:disabled { opacity: 0.25; cursor: default; transform: none; }
+        #status-chips {
+            position: absolute; top: 8px; left: 8px; right: 8px;
+            display: flex; gap: 5px; flex-wrap: wrap; z-index: 40;
+            -webkit-app-region: no-drag; pointer-events: none;
+        }
+        .status-chip {
+            padding: 3px 9px; border-radius: var(--radius-pill);
+            background: rgba(15, 10, 30, 0.55);
+            backdrop-filter: blur(6px);
+            border: 1px solid rgba(255,255,255,0.08); color: rgba(255,255,255,0.8);
+            font: 400 10px var(--font-main);
+            letter-spacing: 0.3px;
+        }
+        .status-chip.ok { background: rgba(74, 222, 128, 0.18); border-color: rgba(74, 222, 128, 0.25); color: #86efac; }
+        .status-chip.warn { background: rgba(251, 191, 36, 0.18); border-color: rgba(251, 191, 36, 0.2); color: #fde68a; }
+        .status-chip.bad { background: rgba(248, 113, 113, 0.18); border-color: rgba(248, 113, 113, 0.2); color: #fca5a5; }
+        #workspace-panel {
+            position: fixed; top: 0; right: 0; bottom: 0; width: 210px;
+            border-radius: 0 0 0 var(--radius); background: var(--glass-bg);
+            border-left: 1px solid var(--glass-border); backdrop-filter: var(--glass-blur);
+            -webkit-app-region: no-drag; z-index: 30; display: flex; flex-direction: column; overflow: hidden;
+            box-shadow: var(--shadow-float);
+        }
+        #workspace-panel.collapsed { width: 28px; }
+        #workspace-panel.collapsed .toolbar { flex-direction: column; padding: 4px; }
+        #workspace-panel.collapsed .content,
+        #workspace-panel.collapsed #composer,
+        #workspace-panel.collapsed .tab:not(#workspace-toggle) { display: none; }
+        #workspace-panel.collapsed #workspace-toggle { writing-mode: vertical-rl; padding: 8px 3px; font-size: 10px; }
+        #workspace-panel .toolbar {
+            display: flex; gap: 4px; padding: 6px;
+            border-bottom: 1px solid rgba(255,255,255,0.06);
+            flex-wrap: wrap; align-items: center;
+        }
+        #workspace-toggle { margin-left: auto; padding: 3px 8px; font-size: 10px; }
+        #workspace-panel .tab {
+            padding: 3px 8px; border-radius: var(--radius-pill);
+            background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.65);
+            border: 1px solid transparent; font: 400 10px var(--font-main);
+            cursor: pointer; transition: all var(--transition);
+        }
+        #workspace-panel .tab:hover { background: rgba(255,255,255,0.10); color: #fff; }
+        #workspace-panel .tab.active {
+            background: var(--accent-grad); color: #fff;
+            border-color: transparent; font-weight: 700;
+            box-shadow: 0 2px 12px rgba(167, 139, 250, 0.3);
+        }
+        #workspace-panel .content {
+            flex: 1; overflow: auto; padding: 10px; color: #fff;
+            font: 400 12px/1.6 var(--font-main);
+        }
+        #workspace-panel .content::-webkit-scrollbar { width: 3px; }
+        #workspace-panel .content::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 3px; }
+        #workspace-panel .content, #workspace-panel .chat-log, #workspace-panel .status-grid, #workspace-panel .tool-card { -webkit-app-region: no-drag; }
+        #workspace-panel .chat-log { display: flex; flex-direction: column; gap: 6px; }
+        #workspace-panel .status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+        #workspace-panel .mini-card {
+            padding: 10px; border-radius: var(--radius-sm);
+            background: linear-gradient(160deg, rgba(255,255,255,0.07), rgba(255,255,255,0.03));
+            border: 1px solid rgba(255,255,255,0.06);
+            transition: border-color var(--transition);
+        }
+        #workspace-panel .mini-card:hover { border-color: rgba(167, 139, 250, 0.25); }
+        #workspace-panel .mini-card .label { opacity: 0.6; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+        #workspace-panel .mini-card .value { font-weight: 700; font-size: 13px; }
+        .msg {
+            padding: 7px 11px; border-radius: 14px; max-width: 90%;
+            background: rgba(255,255,255,0.06);
+            border: 1px solid rgba(255,255,255,0.06);
+            white-space: pre-wrap; font: 400 12px/1.55 var(--font-main);
+            animation: msgIn 0.25s ease;
+        }
+        @keyframes msgIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .msg.user {
+            margin-left: auto;
+            background: linear-gradient(135deg, rgba(167, 139, 250, 0.22), rgba(139, 92, 246, 0.14));
+            border-color: rgba(167, 139, 250, 0.18);
+        }
+        .msg.assistant {
+            margin-right: auto;
+            background: linear-gradient(135deg, rgba(103, 232, 249, 0.12), rgba(79, 209, 197, 0.10));
+            border-color: rgba(103, 232, 249, 0.12);
+        }
+        .tool-card {
+            margin-bottom: 8px; padding: 10px 12px; border-radius: var(--radius-sm);
+            background: linear-gradient(160deg, rgba(255,255,255,0.07), rgba(255,255,255,0.03));
+            border: 1px solid rgba(255,255,255,0.08);
+        }
+        .tool-card .top { display:flex; justify-content:space-between; gap:8px; margin-bottom: 4px; align-items: center; }
+        .tool-card .name { font-weight: 700; font-size: 12px; }
+        .tool-card .meta { opacity: 0.6; font-size: 10px; }
+        .tool-card pre {
+            margin: 8px 0 0; padding: 8px 10px; border-radius: 8px;
+            background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.04);
+            overflow: auto; font: 11px/1.45 'Cascadia Code', 'Fira Code', ui-monospace, monospace;
+        }
+        #composer {
+            display: flex; gap: 4px; padding: 6px;
+            border-top: 1px solid rgba(255,255,255,0.06);
+            background: rgba(0,0,0,0.10);
+        }
+        #composer input {
+            flex: 1; min-width: 0; border: 1px solid rgba(255,255,255,0.08); outline: none;
+            border-radius: var(--radius-sm); padding: 6px 8px; color: #fff;
+            background: rgba(255,255,255,0.06);
+            font: 400 11px var(--font-main);
+            transition: border-color var(--transition);
+        }
+        #composer input::placeholder { color: rgba(255,255,255,0.3); }
+        #composer input:focus { border-color: rgba(167, 139, 250, 0.4); background: rgba(255,255,255,0.08); }
+        #composer button {
+            border: none; border-radius: var(--radius-sm); padding: 0 10px;
+            color: #fff; cursor: pointer;
+            background: var(--accent-grad);
+            font: 700 11px var(--font-main);
+            transition: all var(--transition);
+            box-shadow: 0 2px 8px rgba(167, 139, 250, 0.25);
+            white-space: nowrap;
+        }
+        #composer button:hover { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(167, 139, 250, 0.35); }
+        #composer button:active { transform: translateY(0); }
+        #composer button:disabled { opacity: 0.5; cursor: default; transform: none; }
+        #level-up-toast {
+            position: absolute; left: 50%; top: 18px;
+            transform: translateX(-50%) translateY(-10px);
+            padding: 8px 16px; border-radius: var(--radius-pill);
+            background: var(--accent-grad);
+            color: #fff; font: 700 12px var(--font-main);
+            box-shadow: 0 8px 28px rgba(167, 139, 250, 0.4);
+            opacity: 0; pointer-events: none; z-index: 60;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+        #level-up-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+        .pet-flash { animation: petFlash .45s ease; }
+        @keyframes petFlash { 0% { filter: brightness(1); } 50% { filter: brightness(1.25); } 100% { filter: brightness(1); } }
+    </style>
+</head>
+<body>
+    <div id="pet-container">
+        <div id="status-chips">
+            <div class="status-chip warn" id="chip-claw">Claw: checking...</div>
+            <div class="status-chip" id="chip-tool">Tools: 0</div>
+            <div class="status-chip" id="chip-mcp">MCP: 0/8</div>
+        </div>
+        <div id="workspace-panel">
+            <div class="toolbar">
+                <button class="tab active" data-tab="chat">Chat</button>
+                <button class="tab" id="workspace-toggle">收起</button>
+            </div>
+            <div class="content" id="workspace-content"></div>
+            <div id="composer">
+                <input id="prompt-input" placeholder="对 Claw 说点什么..." />
+                <button id="send-prompt">发送</button>
+            </div>
+        </div>
+        <div id="level-up-toast"></div>
+        <canvas id="live2d-canvas"></canvas>
+        <img id="static-image" alt="pet">
+        <img id="placeholder" alt="placeholder">
+        <div class="controls">
+            <button class="ctrl-btn" id="btn-smaller" title="Smaller">−</button>
+            <button class="ctrl-btn" id="btn-bigger" title="Bigger">+</button>
+            <button class="ctrl-btn" id="btn-settings" title="Settings">⚙</button>
+            <button class="ctrl-btn" id="btn-close" title="Close">✕</button>
+        </div>
+    </div>
+    <div id="debug-overlay"></div>
+
+    <script src="libs/live2dcubismcore.min.js"></script>
+    <script src="libs/pixi.min.js"></script>
+    <script src="libs/cubism4.min.js"></script>
+    <!-- Runtime patch: fix Cubism 4 shader checkMaxIfStatementsInShader bug -->
+    <script>
+        (function() {
+            // Patch PIXI's checkMaxIfStatementsInShader that rejects i===0
+            // This is a known bug with Live2D Cubism SDK + PIXI v7 on some GPUs
+            try {
+                var keys = Object.keys(PIXI);
+                for (var i = 0; i < keys.length; i++) {
+                    var obj = PIXI[keys[i]];
+                    if (obj && obj.prototype && typeof obj.prototype.checkMaxIfStatementsInShader === 'function') {
+                        var orig = obj.prototype.checkMaxIfStatementsInShader;
+                        obj.prototype.checkMaxIfStatementsInShader = function(max) { return true; };
+                        console.log('[Patch] Fixed checkMaxIfStatementsInShader on PIXI.' + keys[i]);
+                    }
+                }
+                // Also check if it's a static method directly on PIXI or sub-namespaces
+                var ns = ['Program', 'GLProgram', 'shaderUtils', 'Shader'];
+                for (var j = 0; j < ns.length; j++) {
+                    if (PIXI[ns[j]] && typeof PIXI[ns[j]].checkMaxIfStatementsInShader === 'function') {
+                        PIXI[ns[j]].checkMaxIfStatementsInShader = function() { return true; };
+                        console.log('[Patch] Fixed checkMaxIfStatementsInShader on PIXI.' + ns[j]);
+                    }
+                }
+            } catch(e) {
+                console.warn('[Patch] Failed to apply shader fix:', e.message);
+            }
+        })();
+    </script>
+    <script>
+        // Forward renderer console to main process (visible without --enable-logging)
+        if (window.electronAPI?.rendererLog) {
+            const _log = console.log, _warn = console.warn, _error = console.error;
+            for (const level of ['log', 'warn', 'error']) {
+                const orig = console[level];
+                console[level] = (...args) => {
+                    orig.apply(console, args);
+                    try { window.electronAPI.rendererLog(level, args.map(String)); } catch {}
+                };
+            }
+        }
+    </script>
+    <script src="src/renderer/model-adapter.js"></script>
+    <script>
+        const sizePresets = [200, 300, 400, 500];
+        let currentSizeIndex = 1;
+        let currentAdapter = null;
+        let trackX = 0, trackY = 0;
+        let workspaceCollapsed = true;
+        let currentTab = 'chat';
+        let recentToolEvents = [];
+        const recentToolLimit = 20;
+        let clawStatus = { ok: false };
+        let relationshipState = { level: 1, xp: 0, xpTotal: 0, title: '朋友' };
+        let relationshipPending = null;
+        let workspaceState = {
+            messages: [],
+            tools: [],
+            mcpServers: [],
+            lastActivityAt: Date.now()
+        };
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#39;');
+        }
+
+        function formatToolName(tool) {
+            return tool?.name || tool?.tool || tool?.type || 'tool';
+        }
+
+        function touchActivity() { workspaceState.lastActivityAt = Date.now(); }
+
+        function appendWorkspaceMessage(role, text) {
+            touchActivity();
+            workspaceState.messages.push({ role, text });
+            if (workspaceState.messages.length > 40) workspaceState.messages.shift();
+            if (currentTab === 'chat') renderWorkspace();
+        }
+
+        function setWorkspaceTools(nextTools) {
+            workspaceState.tools = Array.isArray(nextTools) ? nextTools : [];
+            if (currentTab === 'tools') renderWorkspace();
+        }
+
+        function setWorkspaceMcpServers(list) {
+            workspaceState.mcpServers = Array.isArray(list) ? list : [];
+            updateStatusChips();
+            if (currentTab === 'mcp') renderWorkspace();
+        }
+
+        function updateStatusChips() {
+            const chipClaw = document.getElementById('chip-claw');
+            const chipTool = document.getElementById('chip-tool');
+            const chipMcp = document.getElementById('chip-mcp');
+            if (chipClaw) {
+                chipClaw.textContent = `Claw: ${clawStatus?.ok ? 'ready' : 'offline'}`;
+                chipClaw.className = `status-chip ${clawStatus?.ok ? 'ok' : 'warn'}`;
+            }
+            if (chipTool) chipTool.textContent = `Tools: ${workspaceState.tools.length}`;
+            if (chipMcp) {
+                const total = workspaceState.mcpServers.length || 8;
+                const online = workspaceState.mcpServers.filter(s => s.online).length;
+                chipMcp.textContent = `MCP: ${online}/${total}`;
+            }
+        }
+
+        function renderWorkspace() {
+            const content = document.getElementById('workspace-content');
+            if (!content) return;
+            if (currentTab === 'chat') {
+                content.innerHTML = `<div class="chat-log">${workspaceState.messages.map(m => `<div class="msg ${m.role}">${escapeHtml(m.text)}</div>`).join('')}</div>`;
+                return;
+            }
+            if (currentTab === 'tools') {
+                content.innerHTML = workspaceState.tools.length
+                    ? workspaceState.tools.map((t) => `<div class="tool-card"><div class="top"><div class="name">${escapeHtml(formatToolName(t))}</div><div class="meta">${t.elapsedMs || 0}ms ${t.ok === false ? '· failed' : ''}</div></div><div>${escapeHtml((t.result || t.resultText || t.text || '无摘要')).slice(0, 260)}</div></div>`).join('')
+                    : `<div class="msg assistant">还没有工具调用记录。</div>`;
+                return;
+            }
+            if (currentTab === 'mcp') {
+                const list = workspaceState.mcpServers.length ? workspaceState.mcpServers : [
+                    { name: 'filesystem', enabled: true, online: false, tools: 0 },
+                    { name: 'git', enabled: true, online: false, tools: 0 },
+                    { name: 'browser', enabled: true, online: false, tools: 0 },
+                    { name: 'shell', enabled: true, online: false, tools: 0 },
+                    { name: 'search', enabled: true, online: false, tools: 0 },
+                    { name: 'memory', enabled: true, online: false, tools: 0 },
+                    { name: 'notes', enabled: true, online: false, tools: 0 },
+                    { name: 'vision', enabled: true, online: false, tools: 0 }
+                ];
+                content.innerHTML = `<div class="status-grid">${list.map(s => `<div class="mini-card"><div class="label">${escapeHtml(s.name)}</div><div class="value">${s.online ? '在线' : '待连接'}</div><div class="label">工具 ${s.tools || 0}</div></div>`).join('')}</div>`;
+                return;
+            }
+            const rel = relationshipState || {};
+            content.innerHTML = `<div class="status-grid"><div class="mini-card"><div class="label">Claw</div><div class="value">${clawStatus.ok ? 'Ready' : 'Offline'}</div></div><div class="mini-card"><div class="label">等级</div><div class="value">Lv.${rel.level || 1}</div></div><div class="mini-card"><div class="label">称号</div><div class="value">${escapeHtml(rel.title || '朋友')}</div></div><div class="mini-card"><div class="label">工具事件</div><div class="value">${recentToolEvents.length}</div></div></div>`;
+        }
+
+        function switchTab(tab) {
+            currentTab = tab;
+            document.querySelectorAll('#workspace-panel .tab[data-tab]').forEach((btn) => {
+                btn.classList.toggle('active', btn.dataset.tab === tab);
+            });
+            renderWorkspace();
+        }
+
+        function getUpgradeLine(level, title, milestone) {
+            return milestone
+                ? `里程碑达成！Lv.${level}「${title}」`
+                : `升级到 Lv.${level}「${title}」`;
+        }
+
+        function showLevelUpToast(text) {
+            const toast = document.getElementById('level-up-toast');
+            if (!toast) return;
+            toast.textContent = text;
+            toast.classList.add('show');
+            document.getElementById('pet-container')?.classList.add('pet-flash');
+            setTimeout(() => {
+                toast.classList.remove('show');
+                document.getElementById('pet-container')?.classList.remove('pet-flash');
+            }, 1800);
+        }
+
+        function getAssistLine(kind) {
+            const lines = {
+                thinking: ['让我想一想，我这就去看看。', '我在整理思路，马上回来。'],
+                error: ['哎呀，这次有点小状况。', '这一步没走通，我们换个方式试试。'],
+                toolEmpty: ['这次暂时没有调用工具。', '这是一次纯思考的回答。']
+            };
+            const pool = lines[kind] || [];
+            return pool.length ? pool[Math.floor(Math.random() * pool.length)] : '';
+        }
+
+        function pushToolEvent(event) {
+            if (!event) return;
+            touchActivity();
+            recentToolEvents.unshift(event);
+            recentToolEvents = recentToolEvents.slice(0, recentToolLimit);
+            updateStatusChips();
+            if (currentTab === 'tools') renderWorkspace();
+        }
+
+        async function sendPromptToClaw(prompt) {
+            if (!window.electronAPI?.clawSendMessage) {
+                return { ok: false, error: 'clawSendMessage not available' };
+            }
+            const res = await window.electronAPI.clawSendMessage(prompt, {});
+            if (res?.ok && res.relationship) {
+                const prev = relationshipState.level || 1;
+                relationshipState = { ...relationshipState, ...res.relationship };
+                if ((res.relationship.level || 1) > prev) {
+                    showLevelUpToast(getUpgradeLine(res.relationship.level, res.relationship.title || '朋友', (res.relationship.level || 1) % 5 === 0));
+                }
+            }
+            return res;
+        }
+
+        // ========== Adapter-based Init ==========
+        async function initModel() {
+            try {
+                const config = await window.electronAPI.loadConfig();
+                const modelConfig = config.model || { type: 'none' };
+
+                // Resolve model directory for Live2D
+                if (modelConfig.type === 'live2d') {
+                    const validation = await window.electronAPI.validateModelPaths();
+                    if (!validation.valid) {
+                        console.warn('[DesktopPet] Model validation failed:', validation.error);
+                        modelConfig.type = 'none';
+                    } else if (validation.modelDir) {
+                        modelConfig._resolvedModelDir = validation.modelDir;
+                    }
+                }
+
+                currentAdapter = createModelAdapter(modelConfig);
+                const container = document.getElementById('pet-container');
+                await currentAdapter.load(container);
+                currentAdapter.resize(getPetAreaWidth(), window.innerHeight);
+
+                if (currentAdapter.getType() === 'live2d') {
+                    startMouseTracking();
+                }
+
+                console.log('[DesktopPet] Model loaded, type:', currentAdapter.getType());
+            } catch (error) {
+                console.warn('[DesktopPet] Model load failed, falling back to placeholder:', error);
+                currentAdapter = new NullAdapter({});
+                await currentAdapter.load(document.getElementById('pet-container'));
+            }
+        }
+
+        // ========== Mouse Tracking ==========
+        let _mouseTrackingId = null;
+        function startMouseTracking() {
+            if (_mouseTrackingId) clearInterval(_mouseTrackingId);
+            _mouseTrackingId = setInterval(async () => {
+                if (!window.electronAPI) return;
+                try {
+                    const cursor = await window.electronAPI.getCursorPosition();
+                    const bounds = await window.electronAPI.getWindowBounds();
+                    const cx = bounds.x + bounds.width / 2;
+                    const cy = bounds.y + bounds.height / 2;
+                    trackX = Math.max(-1, Math.min(1, (cursor.x - cx) / 300));
+                    trackY = Math.max(-1, Math.min(1, (cursor.y - cy) / 300));
+                    if (currentAdapter) {
+                        currentAdapter.updateParams(trackX, trackY);
+                    }
+                } catch (e) {}
+            }, 50);
+        }
+
+        // ========== Resize ==========
+        function getPetAreaWidth() {
+            const panelW = workspaceCollapsed ? PANEL_COLLAPSED_WIDTH : PANEL_WIDTH;
+            return window.innerWidth - panelW;
+        }
+        window.addEventListener('resize', () => {
+            if (currentAdapter) {
+                currentAdapter.resize(getPetAreaWidth(), window.innerHeight);
+            }
+        });
+
+        const PANEL_WIDTH = 210;
+        const PANEL_COLLAPSED_WIDTH = 28;
+        let _petBaseWidth = 0;
+
+        // ========== Controls ==========
+        async function setWorkspaceCollapsed(collapsed) {
+            workspaceCollapsed = !!collapsed;
+            const panel = document.getElementById('workspace-panel');
+            const toggle = document.getElementById('workspace-toggle');
+            if (panel) panel.classList.toggle('collapsed', workspaceCollapsed);
+            if (toggle) toggle.textContent = workspaceCollapsed ? '展开' : '收起';
+
+            if (window.electronAPI?.getWindowBounds && window.electronAPI?.setWindowSize) {
+                const bounds = await window.electronAPI.getWindowBounds();
+                if (!_petBaseWidth) {
+                    _petBaseWidth = workspaceCollapsed
+                        ? bounds.width - PANEL_WIDTH + PANEL_COLLAPSED_WIDTH
+                        : bounds.width - PANEL_WIDTH;
+                }
+                const newWidth = workspaceCollapsed
+                    ? _petBaseWidth + PANEL_COLLAPSED_WIDTH
+                    : _petBaseWidth + PANEL_WIDTH;
+                await window.electronAPI.setWindowSize(newWidth, bounds.height);
+            }
+        }
+
+        function updateSizeBtns() {
+            document.getElementById('btn-smaller').disabled = (currentSizeIndex <= 0);
+            document.getElementById('btn-bigger').disabled = (currentSizeIndex >= sizePresets.length - 1);
+        }
+        updateSizeBtns();
+
+        document.getElementById('btn-smaller').addEventListener('click', () => {
+            if (currentSizeIndex <= 0) return;
+            currentSizeIndex--;
+            const size = sizePresets[currentSizeIndex];
+            _petBaseWidth = size;
+            const panelExtra = workspaceCollapsed ? PANEL_COLLAPSED_WIDTH : PANEL_WIDTH;
+            if (window.electronAPI) window.electronAPI.setWindowSize(size + panelExtra, size);
+            updateSizeBtns();
+            reportInteraction('resize', 'body', 0, { size });
+        });
+
+        document.getElementById('btn-bigger').addEventListener('click', () => {
+            if (currentSizeIndex >= sizePresets.length - 1) return;
+            currentSizeIndex++;
+            const size = sizePresets[currentSizeIndex];
+            _petBaseWidth = size;
+            const panelExtra = workspaceCollapsed ? PANEL_COLLAPSED_WIDTH : PANEL_WIDTH;
+            if (window.electronAPI) window.electronAPI.setWindowSize(size + panelExtra, size);
+            updateSizeBtns();
+            reportInteraction('resize', 'body', 0, { size });
+        });
+
+        document.getElementById('btn-settings').addEventListener('click', () => {
+            if (window.electronAPI) window.electronAPI.showSettings();
+        });
+
+        document.getElementById('workspace-toggle').addEventListener('click', () => {
+            setWorkspaceCollapsed(!workspaceCollapsed);
+        });
+
+        document.getElementById('btn-close').addEventListener('click', () => {
+            if (window.electronAPI) window.electronAPI.closePetWindow();
+        });
+
+        // ========== Chat Send ==========
+        document.getElementById('send-prompt').addEventListener('click', handleSendPrompt);
+        document.getElementById('prompt-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSendPrompt();
+            }
+        });
+
+        async function handleSendPrompt() {
+            const input = document.getElementById('prompt-input');
+            const btn = document.getElementById('send-prompt');
+            const text = (input.value || '').trim();
+            if (!text) return;
+
+            input.value = '';
+            btn.disabled = true;
+            btn.textContent = '...';
+            appendWorkspaceMessage('user', text);
+
+            try {
+                const res = await sendPromptToClaw(text);
+                if (res?.ok && res.text) {
+                    appendWorkspaceMessage('assistant', res.text);
+                    if (window.electronAPI?.showPetChat) {
+                        window.electronAPI.showPetChat(res.text, 8000);
+                    }
+                } else {
+                    appendWorkspaceMessage('assistant', res?.error || '发送失败');
+                }
+            } catch (err) {
+                appendWorkspaceMessage('assistant', '错误: ' + (err.message || err));
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '发送';
+            }
+        }
+
+        // Right-click context menu
+        document.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            if (window.electronAPI) window.electronAPI.showPetContextMenu();
+        });
+
+        // Listen for size changes from context menu
+        if (window.electronAPI && window.electronAPI.onSizeChanged) {
+            window.electronAPI.onSizeChanged((size) => {
+                currentSizeIndex = sizePresets.indexOf(size);
+                if (currentSizeIndex < 0) currentSizeIndex = 1;
+                updateSizeBtns();
+            });
+        }
+
+        // ========== Expression System (via Adapter) ==========
+        if (window.electronAPI && window.electronAPI.onPlayExpression) {
+            window.electronAPI.onPlayExpression((expressionName) => {
+                if (currentAdapter) {
+                    console.log('[DesktopPet] Playing expression:', expressionName);
+                    currentAdapter.setExpression(expressionName);
+                }
+            });
+        }
+
+        if (window.electronAPI && window.electronAPI.onRevertExpression) {
+            window.electronAPI.onRevertExpression(() => {
+                if (currentAdapter) {
+                    console.log('[DesktopPet] Reverting expression');
+                    currentAdapter.revertExpression();
+                }
+            });
+        }
+
+        // ========== Motion System (via Adapter) ==========
+        if (window.electronAPI && window.electronAPI.onPlayMotion) {
+            window.electronAPI.onPlayMotion((group, index) => {
+                if (currentAdapter) {
+                    console.log(`[DesktopPet] Playing motion: ${group}[${index}]`);
+                    currentAdapter.playMotion(group, index);
+                }
+            });
+        }
+
+        // ========== Character Update ==========
+        if (window.electronAPI && window.electronAPI.onCharacterUpdate) {
+            window.electronAPI.onCharacterUpdate((data) => {
+                console.log('[DesktopPet] Character update:', data);
+            });
+        }
+
+        // ========== Talking State (for Image Adapter) ==========
+        if (window.electronAPI && window.electronAPI.onTalkingStateChanged) {
+            window.electronAPI.onTalkingStateChanged((isTalking) => {
+                // ImageAdapter handles this internally via its own listener
+                // This is a fallback in case the adapter registered after the event
+            });
+        }
+
+        // ========== Model Config Hot-Reload ==========
+        if (window.electronAPI && window.electronAPI.onModelConfigUpdate) {
+            window.electronAPI.onModelConfigUpdate(async (newConfig) => {
+                console.log('[DesktopPet] Model config update, reloading...');
+                if (currentAdapter) {
+                    currentAdapter.destroy();
+                }
+                await initModel();
+            });
+        }
+
+        // ========== Hover Detection ==========
+        document.getElementById('pet-container').addEventListener('mouseenter', () => {
+            if (window.electronAPI && window.electronAPI.reportHoverState) {
+                window.electronAPI.reportHoverState(true);
+            }
+        });
+        document.getElementById('pet-container').addEventListener('mouseleave', () => {
+            if (window.electronAPI && window.electronAPI.reportHoverState) {
+                window.electronAPI.reportHoverState(false);
+            }
+        });
+
+        // ========== Interaction Reporting (shared) ==========
+        function reportInteraction(type, area, durationMs, extra) {
+            console.log(`[DesktopPet] ${type}: area=${area} duration=${durationMs}ms`);
+            if (window.electronAPI?.reportHit) {
+                window.electronAPI.reportHit({ type, area, durationMs, timestamp: Date.now(), ...extra });
+            }
+        }
+
+        // ========== Hit Detection + Custom Drag ==========
+        // Canvas/image are no-drag; we handle click vs drag manually.
+        // Uses screenX/screenY (absolute) to avoid jitter from window movement.
+        // On every drag frame, setBounds locks both position AND size to prevent OS resize.
+        (function() {
+            let downX = 0, downY = 0, downTime = 0, isDragging = false;
+            let winX = 0, winY = 0, winW = 0, winH = 0, boundsReady = false;
+            const CLICK_THRESHOLD_MS = 300;
+            const CLICK_THRESHOLD_PX = 8;
+
+            const SWIPE_COOLDOWN_MS = 3000;
+            let lastSwipeTime = 0;
+
+            const targets = ['live2d-canvas', 'static-image'];
+            for (const id of targets) {
+                const el = document.getElementById(id);
+                if (!el) continue;
+
+                el.addEventListener('pointerenter', () => {
+                    if (downTime !== 0) return;
+                    const now = Date.now();
+                    if (now - lastSwipeTime < SWIPE_COOLDOWN_MS) return;
+                    lastSwipeTime = now;
+                    reportInteraction('swipe', 'body', 0);
+                });
+
+                el.addEventListener('pointerdown', (e) => {
+                    downX = e.screenX;
+                    downY = e.screenY;
+                    downTime = Date.now();
+                    isDragging = false;
+                    boundsReady = false;
+                    el.setPointerCapture(e.pointerId);
+                    if (window.electronAPI?.getWindowBounds) {
+                        window.electronAPI.getWindowBounds().then(b => {
+                            winX = b.x; winY = b.y; winW = b.width; winH = b.height;
+                            boundsReady = true;
+                        }).catch(() => {});
+                    }
+                });
+
+                el.addEventListener('pointermove', (e) => {
+                    if (downTime === 0) return;
+                    const dx = e.screenX - downX;
+                    const dy = e.screenY - downY;
+                    if (!isDragging && (Math.abs(dx) > CLICK_THRESHOLD_PX || Math.abs(dy) > CLICK_THRESHOLD_PX)) {
+                        isDragging = true;
+                    }
+                    if (isDragging && boundsReady && window.electronAPI?.setWindowPosition) {
+                        window.electronAPI.setWindowPosition(
+                            Math.round(winX + dx), Math.round(winY + dy), winW, winH
+                        );
+                    }
+                });
+
+                el.addEventListener('pointerup', (e) => {
+                    const elapsed = Date.now() - downTime;
+                    const dx = Math.abs(e.screenX - downX);
+                    const dy = Math.abs(e.screenY - downY);
+                    downTime = 0;
+
+                    if (isDragging) {
+                        reportInteraction('drag', 'body', elapsed);
+                    } else if (elapsed < CLICK_THRESHOLD_MS && dx < CLICK_THRESHOLD_PX && dy < CLICK_THRESHOLD_PX) {
+                        const area = getHitArea(e.clientX, e.clientY);
+                        reportInteraction('click', area, elapsed);
+                    } else if (elapsed >= CLICK_THRESHOLD_MS) {
+                        const area = getHitArea(e.clientX, e.clientY);
+                        reportInteraction('touch', area, elapsed);
+                    }
+                    isDragging = false;
+                });
+            }
+
+            function getHitArea(x, y) {
+                if (currentAdapter && currentAdapter.getType() === 'live2d' && currentAdapter.model) {
+                    try {
+                        const areas = currentAdapter.model.hitTest(x, y);
+                        if (areas && areas.length > 0) return areas[0];
+                    } catch(e) { console.warn('[DesktopPet] hitTest error:', e); }
+                }
+                return 'body';
+            }
+        })();
+
+        // ========== Debug Overlay (F12 to toggle) ==========
+        _petBaseWidth = sizePresets[currentSizeIndex];
+        renderWorkspace();
+        setWorkspaceCollapsed(true);
+        const dbg = document.getElementById('debug-overlay');
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'F12') {
+                e.preventDefault();
+                dbg.classList.toggle('show');
+                if (dbg.classList.contains('show')) refreshDebug();
+            }
+        });
+
+        async function refreshDebug() {
+            try {
+                const status = await window.electronAPI?.getChatStatus();
+                if (status) {
+                    dbg.innerHTML = `<pre style="margin:0">${JSON.stringify(status, null, 2)}</pre>
+<button id="dbg-trigger" style="margin-top:8px;padding:4px 12px;background:#0a0;color:#fff;border:none;cursor:pointer;font:bold 12px monospace">▶ 立即触发聊天</button>
+<button id="dbg-close" style="margin-top:4px;padding:4px 12px;background:#a00;color:#fff;border:none;cursor:pointer;font:bold 12px monospace">✕ 关闭调试</button>`;
+                    document.getElementById('dbg-trigger')?.addEventListener('click', async () => {
+                        try {
+                            // Direct bubble trigger — no args needed
+                            const r = await window.electronAPI?.forceChat?.();
+                            dbg.querySelector('pre').textContent += '\nforceChat: ' + JSON.stringify(r);
+                        } catch(ex) { dbg.querySelector('pre').textContent += '\n→ error: ' + ex.message; }
+                    });
+                    document.getElementById('dbg-close')?.addEventListener('click', () => dbg.classList.remove('show'));
+                }
+            } catch(ex) { dbg.innerHTML = `<pre>Error: ${ex.message}</pre>`; }
+        }
+
+        // Poll main process for chat system health every 5s
+        setInterval(() => {
+            if (!dbg.classList.contains('show')) return;
+            refreshDebug();
+        }, 5000);
+
+        // ========== Init ==========
+        initModel();
+        console.log('[DesktopPet] Window loaded');
+    </script>
+</body>
+</html>

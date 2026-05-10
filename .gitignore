@@ -1,0 +1,25 @@
+# Binary
+claw.exe
+*.exe
+
+# Node
+node_modules/
+
+# Rust
+target/
+target_out/
+
+# IDE
+.vscode/
+.idea/
+
+# Env
+.env
+.env.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

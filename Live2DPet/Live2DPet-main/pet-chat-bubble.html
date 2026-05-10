@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat Bubble</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            background: transparent;
+            overflow: hidden;
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            width: 100%;
+            height: 100%;
+        }
+
+        .chat-frame {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        .frame-bg {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            object-fit: fill;
+            pointer-events: none;
+        }
+
+        .message-text {
+            position: relative;
+            z-index: 1;
+            font-weight: 500;
+            color: #555;
+            font-size: 14px;
+            line-height: 1.6;
+            text-align: center;
+            padding: 30px 25px;
+            word-wrap: break-word;
+            word-break: break-word;
+            opacity: 0;
+        }
+
+        .message-text.text-in {
+            animation: textFadeIn 0.4s ease-out 0.15s forwards;
+        }
+
+        @keyframes textFadeIn {
+            0% { opacity: 0; transform: translateY(4px); }
+            100% { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes fadeIn {
+            0% { opacity: 0; transform: scale(0.95); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        @keyframes fadeOut {
+            0% { opacity: 1; transform: scale(1); }
+            100% { opacity: 0; transform: scale(0.9); }
+        }
+
+        .fade-out {
+            animation: fadeOut 0.3s ease-in-out forwards;
+        }
+    </style>
+</head>
+<body>
+    <div class="chat-frame">
+        <img class="frame-bg" src="assets/dialog-frame.png" alt="">
+        <div class="message-text" id="message-text"></div>
+    </div>
+
+    <script>
+    (function() {
+        var _messageElement, _autoCloseTimer, _frameEl, _loaded = false;
+
+        function init() {
+            _messageElement = document.getElementById('message-text');
+            _frameEl = document.querySelector('.chat-frame');
+            if (_frameEl) _frameEl.style.display = 'none';
+            _loaded = true;
+            // Register IPC listener (works if preload loaded)
+            if (window.electronAPI && window.electronAPI.onChatBubbleMessage) {
+                window.electronAPI.onChatBubbleMessage(function(data) {
+                    showMessage(data.message, data.autoCloseTime);
+                });
+            }
+        }
+
+        function showMessage(message, autoCloseTime) {
+            if (!_messageElement || !_frameEl) return;
+            _messageElement.textContent = message || '';
+            _messageElement.classList.remove('text-in');
+            _frameEl.style.display = 'flex';
+            _frameEl.classList.remove('fade-out');
+            requestAnimationFrame(function() {
+                _messageElement.classList.add('text-in');
+                adjustWindowSize();
+            });
+            if (_autoCloseTimer) clearTimeout(_autoCloseTimer);
+            if (autoCloseTime > 0) {
+                _autoCloseTimer = setTimeout(fadeOut, autoCloseTime);
+            }
+        }
+
+        function adjustWindowSize() {
+            if (!_messageElement) return;
+            var rect = _messageElement.getBoundingClientRect();
+            var w = Math.min(Math.max(160, Math.ceil(rect.width) + 50), 300);
+            var h = Math.ceil(rect.height) + 60;
+            if (window.electronAPI && window.electronAPI.resizeChatBubble) {
+                window.electronAPI.resizeChatBubble(w, h);
+            }
+        }
+
+        function fadeOut() {
+            if (!_frameEl) return;
+            _frameEl.classList.add('fade-out');
+            setTimeout(function() {
+                if (window.electronAPI && window.electronAPI.closeChatBubble) {
+                    window.electronAPI.closeChatBubble();
+                } else {
+                    window.close();
+                }
+            }, 300);
+        }
+
+        // Backup: if no IPC arrives in 2s, show a placeholder anyway
+        setTimeout(function() {
+            if (_loaded && _frameEl && _frameEl.style.display === 'none') {
+                showMessage('I am here!', 5000);
+            }
+        }, 2000);
+
+        document.addEventListener('DOMContentLoaded', init);
+        // Also try immediately in case DOM already loaded
+        if (document.readyState !== 'loading') init();
+    })();
+    </script>
+</body>
+</html>

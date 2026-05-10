@@ -1,0 +1,1 @@
+{"id":"chatcmpl-a679e58d055b7bc6","object":"chat.completion","created":1776353036,"model":"Qwen/Qwen3.5-35B-A3B","choices":[{"index":0,"message":{"role":"assistant","content":"","reasoning_content":"Thinking Process:\n\n1.  **Analyze"},"finish_reason":"length"}],"usage":{"prompt_tokens":12,"completion_tokens":10,"total_tokens":22},"system_fingerprint":""}

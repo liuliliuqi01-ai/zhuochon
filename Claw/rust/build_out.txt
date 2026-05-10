@@ -1,0 +1,161 @@
+warning: unused import: `std::path::Path`
+ --> crates\plugins\src\hooks.rs:2:5
+  |
+2 | use std::path::Path;
+  |     ^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `plugins` (lib) generated 1 warning (run `cargo fix --lib -p plugins` to apply 1 suggestion)
+warning: unused variable: `error`
+   --> crates\runtime\src\config.rs:510:13
+    |
+510 |         Err(error) if is_legacy_config => return Ok(None),
+    |             ^^^^^ help: if this is intentional, prefix it with an underscore: `_error`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> crates\runtime\src\hooks.rs:241:9
+    |
+241 |     let mut command_builder = {
+    |         ----^^^^^^^^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `runtime` (lib) generated 2 warnings (run `cargo fix --lib -p runtime` to apply 2 suggestions)
+warning: unused import: `crate::pet::Mood`
+ --> crates\claw-pet\src\pet_dialogue.rs:5:5
+  |
+5 | use crate::pet::Mood;
+  |     ^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `exp_amount`
+   --> crates\claw-pet\src\pet.rs:247:40
+    |
+247 |     pub fn on_task_complete(&mut self, exp_amount: u64) {
+    |                                        ^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_exp_amount`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `pet`
+   --> crates\claw-pet\src\pet_render.rs:205:29
+    |
+205 | pub fn level_up_celebration(pet: &PetState, new_level: u32) -> String {
+    |                             ^^^ help: if this is intentional, prefix it with an underscore: `_pet`
+
+warning: struct `NumberGuessGame` is never constructed
+   --> crates\claw-pet\src\pet.rs:462:8
+    |
+462 | struct NumberGuessGame {
+    |        ^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `claw-pet` (lib) generated 4 warnings (run `cargo fix --lib -p claw-pet` to apply 3 suggestions)
+   Compiling claw-cli v0.1.0 (D:\claw-code-build\rust\crates\claw-cli)
+warning: unnecessary parentheses around method argument
+   --> crates\claw-cli\src\gui\mod.rs:141:38
+    |
+141 |     let health = 90u8.saturating_sub((mood.abs() as u8 * 10));
+    |                                      ^                     ^
+    |
+    = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+    |
+141 -     let health = 90u8.saturating_sub((mood.abs() as u8 * 10));
+141 +     let health = 90u8.saturating_sub(mood.abs() as u8 * 10);
+    |
+
+warning: unnecessary parentheses around block return value
+   --> crates\claw-cli\src\gui\mod.rs:147:51
+    |
+147 |     let progress = if p.exp_to_next_level() > 0 { (p.exp as f64 / p.exp_to_next_level() as f64) } else { 0.0 };
+    |                                                   ^                                           ^
+    |
+help: remove these parentheses
+    |
+147 -     let progress = if p.exp_to_next_level() > 0 { (p.exp as f64 / p.exp_to_next_level() as f64) } else { 0.0 };
+147 +     let progress = if p.exp_to_next_level() > 0 { p.exp as f64 / p.exp_to_next_level() as f64 } else { 0.0 };
+    |
+
+warning: unused import: `Spinner`
+  --> crates\claw-cli\src\main.rs:35:35
+   |
+35 | use render::{MarkdownStreamState, Spinner, TerminalRenderer};
+   |                                   ^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `frames`
+   --> crates\claw-cli\src\render.rs:139:34
+    |
+139 |     pub fn with_frames(mut self, frames: &'static [&'static str]) -> Self {
+    |                                  ^^^^^^ help: if this is intentional, prefix it with an underscore: `_frames`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated function `pet_theme` is never used
+  --> crates\claw-cli\src\render.rs:50:12
+   |
+47 | impl ColorTheme {
+   | --------------- associated function in this implementation
+...
+50 |     pub fn pet_theme() -> Self {
+   |            ^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: struct `Spinner` is never constructed
+  --> crates\claw-cli\src\render.rs:68:12
+   |
+68 | pub struct Spinner {
+   |            ^^^^^^^
+
+warning: associated items `FRAMES`, `new`, `tick`, `finish`, `fail`, and `with_frames` are never used
+   --> crates\claw-cli\src\render.rs:73:11
+    |
+ 72 | impl Spinner {
+    | ------------ associated items in this implementation
+ 73 |     const FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+    |           ^^^^^^
+...
+ 76 |     pub fn new() -> Self {
+    |            ^^^
+...
+ 80 |     pub fn tick(
+    |            ^^^^
+...
+101 |     pub fn finish(
+    |            ^^^^^^
+...
+119 |     pub fn fail(
+    |            ^^^^
+...
+139 |     pub fn with_frames(mut self, frames: &'static [&'static str]) -> Self {
+    |            ^^^^^^^^^^^
+
+warning: method `with_mood` is never used
+   --> crates\claw-cli\src\render.rs:173:12
+    |
+160 | impl PetSpinner {
+    | --------------- method in this implementation
+...
+173 |     pub fn with_mood(mut self, mood: claw_pet::pet::Mood) -> Self {
+    |            ^^^^^^^^^
+
+warning: function `find_first_png_dir` is never used
+   --> crates\claw-cli\src\gui\mod.rs:113:4
+    |
+113 | fn find_first_png_dir(dir: &Path) -> Option<PathBuf> {
+    |    ^^^^^^^^^^^^^^^^^^
+
+warning: `claw-cli` (bin "claw-cli") generated 9 warnings (run `cargo fix --bin "claw-cli" -p claw-cli` to apply 4 suggestions)
+error: failed to remove file `D:\claw-code-build\rust\target\x86_64-pc-windows-msvc\release\claw-cli.exe`
+
+Caused by:
+  拒绝访问。 (os error 5)
